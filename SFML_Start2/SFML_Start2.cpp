@@ -3,8 +3,10 @@
 #include <iostream>
 #include <vector>
 #include <locale>
+#include "exprtk.hpp"
 
 using namespace sf;
+using namespace exprtk;
 
 int main() {
     setlocale(LC_ALL, "ru");
@@ -12,6 +14,8 @@ int main() {
     if (!font.loadFromFile("arialmt.ttf")) {
         return -1;
     }
+
+    //---------------------------------------------Константы, текст и кнопки----------------------------------------------------------------------------
     const int WINDOW_SIZE = 1000;
     const float WINDOW_SIZE_2 = WINDOW_SIZE / 2.0f;
     const double maxGrid = 10.0;
@@ -19,6 +23,9 @@ int main() {
     const float SCALE = 40.0f;
     const int startXY = 100;
     const int endXY = 925;
+    bool isGraphValid = false;
+    int createBtnYPos = 330;
+    int moreGraphBtnYPos = 180;
 
     Text inputText;
     inputText.setFont(font);
@@ -34,6 +41,18 @@ int main() {
     btnText.setFillColor(Color::White);
     btnText.setString(L"Создать");
 
+    Text moreGraph;
+    moreGraph.setFont(font);
+    moreGraph.setCharacterSize(45);
+    moreGraph.setFillColor(Color::White);
+    moreGraph.setString("+");
+
+    RectangleShape moreGraphBtn(Vector2f(70.0f, 70.0f));
+    moreGraphBtn.setFillColor(Color(115, 115, 115));
+    moreGraphBtn.setOutlineThickness(1.0f);
+    moreGraphBtn.setOutlineColor(Color(186, 186, 186));
+    moreGraphBtn.setPosition(WINDOW_SIZE + 200, moreGraphBtnYPos);
+
     RectangleShape textArea(Vector2f(400.0f, 50.0f));
     textArea.setFillColor(Color(115, 115, 115));
     textArea.setPosition(WINDOW_SIZE + 200, 100);
@@ -42,15 +61,31 @@ int main() {
 
     RectangleShape btn(Vector2f(250.0f, 35.0f));
     btn.setFillColor(Color(191, 191, 191));
-    btn.setPosition(WINDOW_SIZE + 275, 250);
+    btn.setPosition(WINDOW_SIZE + 275, createBtnYPos);
     btn.setOutlineThickness(2.0f);
     btn.setOutlineColor(Color(59, 59, 59));
 
     FloatRect textRect = btnText.getLocalBounds();
     btnText.setOrigin(textRect.left + textRect.width / 2.0f, textRect.top + textRect.height / 2.0f);
-    btnText.setPosition(WINDOW_SIZE + 275 + 125, 250 + 17.5f);
+    btnText.setPosition(WINDOW_SIZE + 275 + 125, createBtnYPos + 17.5f);
+
+    FloatRect moreGraphRect = moreGraph.getLocalBounds();
+    moreGraph.setOrigin(moreGraphRect.left + moreGraphRect.width / 2.0f, moreGraphRect.top + moreGraphRect.height / 2.0f);
+    moreGraph.setPosition(WINDOW_SIZE + 235, moreGraphBtnYPos + 35);
 
     RenderWindow window(sf::VideoMode(1800, WINDOW_SIZE), "SFML");
+
+    //--------------------------------------------------Парсер-------------------------------------------------------------------------------------
+
+    double x = 0.0;
+
+    symbol_table<double> symbol_table;
+    symbol_table.add_variable("x", x);
+    
+    expression<double> expression;
+    expression.register_symbol_table(symbol_table);
+
+    parser<double> parser;
 
     while (window.isOpen()) {
         Event event;
@@ -72,7 +107,14 @@ int main() {
                     float mouseY = event.mouseButton.y;
 
                     if (btn.getGlobalBounds().contains(mouseX, mouseY)) {
-                        std::cout << "Кнопка нажата! Введено: " << inputString << std::endl;
+                        if (parser.compile(inputString, expression)) {
+                            isGraphValid = true;
+                            std::cout << "График построен: " << inputString << std::endl;
+                        }
+                        else {
+                            isGraphValid = false;
+                            std::cout << "Ошибка в графике: " << inputString << std::endl;
+                        }
                     }
                 }
             }
@@ -126,47 +168,20 @@ int main() {
         zone.setFillColor(Color::Black);
         zone.setPosition(WINDOW_SIZE, 0.0f);
 
-        //График
+        //Парсер. График
         VertexArray graph(LineStrip);
-        for (double i = minGrid; i <= maxGrid; i += 0.001) {
-            if (inputString == "1") {
-                double y = (i) * SCALE;
-                double x = i * SCALE;
-                graph.append(Vertex(Vector2f(x + WINDOW_SIZE_2, WINDOW_SIZE_2 - y), Color::Red));
-            }
-            else if(inputString == "2"){
-                double y = (pow(i, 2))*SCALE;
-                double x = i * SCALE;
-                graph.append(Vertex(Vector2f(x + WINDOW_SIZE_2, WINDOW_SIZE_2 - y), Color::Red));
-            }
-            else if (inputString == "3") {
-                double y = (1/i) * SCALE;
-                double x = i * SCALE;
-                graph.append(Vertex(Vector2f(x + WINDOW_SIZE_2, WINDOW_SIZE_2 - y), Color::Red));
-            }
-            else if (inputString == "4") {
-                double y = (sin(i)) * SCALE;
-                double x = i * SCALE;
-                graph.append(Vertex(Vector2f(x + WINDOW_SIZE_2, WINDOW_SIZE_2 - y), Color::Red));
-            }
-        }
+        if (isGraphValid) {
+            for (double i = -10; i < 10; i += 0.01) {
+                x = i;
 
-        Text t;
-        t.setFont(font);
-        t.setCharacterSize(24);
-        t.setFillColor(Color::Black);
-        int posText = 350;
-        for (int i = 0; i < 4; ++i) {
-            if (i == 0) t.setString(L"1 - Линейная функция");
-            if (i == 1) t.setString(L"2 - Парабола");
-            if (i == 2) t.setString(L"3 - Гипербола");
-            if (i == 3) t.setString(L"4 - Синус");
-            t.setPosition(WINDOW_SIZE + 275, posText);
-            window.draw(t);
-            posText += 50;
+                double y = expression.value() * SCALE;
+
+                double px = i * SCALE + WINDOW_SIZE_2;
+                double py = WINDOW_SIZE_2 - y;
+                graph.append(Vertex(Vector2f(px, py), Color::Red));
+            }
         }
 //--------------------------------------------------Отображение-----------------------------------------------------------------------
-        
         window.draw(axisX);
         window.draw(axisY);
         window.draw(arrowX);
@@ -176,6 +191,8 @@ int main() {
         window.draw(btn);
         window.draw(inputText);
         window.draw(btnText);
+        window.draw(moreGraphBtn);
+        window.draw(moreGraph);
         window.draw(graph);
         window.display();
     }
